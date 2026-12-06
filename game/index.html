@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rune Rack — 90-Second Word Sprint</title>
+<style>
+  :root{
+    --bg:#160b26; --bg2:#0d241c; --panel:#221338; --panel2:#173528;
+    --gold:#e8b64c; --gold2:#f7d774; --ink:#f3e9d2; --muted:#b8a888;
+    --red:#ff6b6b; --green:#7be0a3; --tile:#6b4423; --tile2:#8a5a2b;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100vh; color:var(--ink); font-family:Georgia,'Times New Roman',serif;
+    background:
+      radial-gradient(900px 500px at 15% -10%, #3b1d63 0%, transparent 60%),
+      radial-gradient(800px 500px at 90% 110%, #14532d 0%, transparent 55%),
+      linear-gradient(160deg, var(--bg) 0%, var(--bg2) 100%);
+    display:flex; justify-content:center; padding:16px;
+  }
+  #app{width:100%; max-width:720px}
+  .panel{
+    background:linear-gradient(180deg, rgba(46,27,84,.92), rgba(23,53,40,.92));
+    border:1px solid rgba(232,182,76,.45); border-radius:18px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 0 60px rgba(232,182,76,.05);
+    padding:22px 20px 26px; position:relative; overflow:hidden;
+  }
+  h1{margin:0 0 4px; font-size:clamp(28px,6vw,44px); letter-spacing:1px; color:var(--gold2);
+     text-shadow:0 2px 0 #7a5410, 0 0 24px rgba(232,182,76,.35); text-align:center}
+  .tagline{text-align:center; color:var(--muted); margin:0 0 16px; font-style:italic}
+  .hidden{display:none !important}
+  button{
+    font-family:inherit; cursor:pointer; border-radius:10px; border:1px solid rgba(232,182,76,.6);
+    background:linear-gradient(180deg,#3a2560,#241543); color:var(--ink);
+    padding:10px 16px; font-size:16px; transition:transform .08s, box-shadow .15s, opacity .15s;
+  }
+  button:hover{box-shadow:0 0 14px rgba(232,182,76,.35)} button:active{transform:scale(.96)}
+  button:disabled{opacity:.38; cursor:not-allowed; box-shadow:none}
+  button.primary{background:linear-gradient(180deg,#b9821e,#8a5f10); color:#fff8e6; font-weight:bold; font-size:19px; padding:13px 34px}
+  .center{text-align:center}
+  .rules{max-width:560px; margin:0 auto 18px; line-height:1.55; font-size:16px}
+  .rules li{margin:5px 0}
+  /* HUD */
+  #hud{display:flex; flex-wrap:wrap; gap:8px 16px; justify-content:space-between; align-items:center; font-size:17px; margin-bottom:8px}
+  #hud b{color:var(--gold2)}
+  #timeWrap{height:12px; background:#0a0614; border:1px solid rgba(232,182,76,.5); border-radius:99px; overflow:hidden; margin-bottom:14px}
+  #timeBar{height:100%; width:100%; background:linear-gradient(90deg,#7be0a3,#e8b64c,#ff6b6b); transition:width .25s linear}
+  #combo.hot{color:#ffb347; text-shadow:0 0 10px rgba(255,150,50,.8)}
+  /* Rack tiles */
+  #rack{display:flex; flex-wrap:wrap; gap:9px; justify-content:center; margin:10px 0 6px; min-height:74px}
+  .tile{
+    width:clamp(44px,11vw,62px); height:clamp(56px,14vw,74px); border-radius:10px; user-select:none;
+    display:flex; align-items:center; justify-content:center; position:relative;
+    font-size:clamp(24px,6vw,34px); font-weight:bold; color:#ffeec2; cursor:pointer;
+    background:linear-gradient(160deg, var(--tile2), var(--tile) 55%, #4e2d13);
+    border:2px solid #2e1a08; box-shadow:0 5px 0 #2e1a08, 0 9px 16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,220,150,.5), inset 0 0 12px rgba(0,0,0,.35);
+    text-shadow:0 2px 2px rgba(0,0,0,.6); transition:transform .1s, opacity .15s, filter .15s;
+  }
+  .tile::after{content:"✦"; position:absolute; top:2px; right:5px; font-size:10px; color:rgba(247,215,116,.75)}
+  .tile:hover{transform:translateY(-3px)}
+  .tile.used{opacity:.22; filter:grayscale(.6); pointer-events:none; transform:scale(.92)}
+  /* Current word */
+  #currentWrap{text-align:center; margin:12px 0 4px; position:relative}
+  #current{
+    display:inline-block; min-width:min(420px,90%); min-height:52px; padding:8px 16px;
+    font-size:30px; letter-spacing:6px; font-weight:bold; color:#fff;
+    background:rgba(0,0,0,.35); border:1px dashed rgba(232,182,76,.55); border-radius:12px;
+  }
+  #current:empty::before{content:"type or tap tiles…"; font-size:16px; letter-spacing:1px; color:var(--muted); font-weight:normal}
+  #message{min-height:26px; text-align:center; font-size:17px; margin:6px 0}
+  #message.good{color:var(--green)} #message.bad{color:var(--red)} #message.hintmsg{color:var(--gold2)}
+  .shake{animation:shake .38s}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+  .controls{display:flex; flex-wrap:wrap; gap:9px; justify-content:center; margin:10px 0 4px}
+  .controls .small{font-size:14px; padding:8px 12px}
+  /* Found words */
+  #foundWrap{margin-top:16px}
+  #foundWrap h3{margin:0 0 8px; color:var(--gold2); font-size:17px}
+  #found{list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:7px}
+  #found li{background:rgba(0,0,0,.35); border:1px solid rgba(123,224,163,.4); border-radius:99px; padding:4px 12px; font-size:15px}
+  #found li b{color:var(--gold2)}
+  #found li.bingo{border-color:var(--gold); box-shadow:0 0 10px rgba(232,182,76,.5)}
+  /* Sparkle burst */
+  .spark{position:absolute; pointer-events:none; font-size:18px; color:var(--gold2); animation:fly .8s ease-out forwards; z-index:5}
+  @keyframes fly{to{transform:translate(var(--dx),var(--dy)) rotate(200deg) scale(.3); opacity:0}}
+  .bingoFlash{animation:flash 0.9s}
+  @keyframes flash{0%{box-shadow:0 0 0 rgba(232,182,76,0)}30%{box-shadow:0 0 60px 18px rgba(232,182,76,.75)}100%{box-shadow:0 18px 50px rgba(0,0,0,.55)}}
+  /* End screen */
+  .statGrid{display:grid; grid-template-columns:1fr 1fr; gap:10px; max-width:440px; margin:16px auto}
+  .stat{background:rgba(0,0,0,.32); border:1px solid rgba(232,182,76,.35); border-radius:12px; padding:12px; text-align:center}
+  .stat .num{font-size:28px; color:var(--gold2); font-weight:bold; display:block}
+  #rating{font-size:26px; color:var(--gold2); text-align:center; margin:8px 0; text-shadow:0 0 16px rgba(232,182,76,.5)}
+  @media (max-width:480px){ .panel{padding:16px 12px 20px} #current{font-size:24px; letter-spacing:4px} }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- START SCREEN -->
+  <section id="startScreen" class="panel">
+    <h1>ᚱ Rune Rack ᚱ</h1>
+    <p class="tagline">90-Second Word Sprint — carve words from the runes before the sands run out.</p>
+    <ul class="rules">
+      <li>ᚨ You get <b>7 rune tiles</b>. Spell English words of <b>3+ letters</b>; each tile can be used only as many times as it appears.</li>
+      <li>ᚾ Score = word length squared (3→9, 4→16, 5→25, 6→36, 7→49). Use <b>all 7 tiles</b> for a <b>BINGO +50</b>!</li>
+      <li>ᚦ Streaks build a <b>combo</b>: 3 in a row ×1.5, 5 in a row ×2.</li>
+      <li>ᛋ Type on your keyboard or tap the tiles. Enter submits.</li>
+      <li>ᛗ Stuck? A <b>Hint</b> reveals a word's first &amp; last letters (−5 pts, max 3). <b>New Rack</b> swaps your runes (max 2).</li>
+    </ul>
+    <p class="center"><button id="startBtn" class="primary">▶ Start the Sprint</button></p>
+  </section>
+
+  <!-- GAME SCREEN -->
+  <section id="gameScreen" class="panel hidden">
+    <div id="hud">
+      <span>⏳ <b id="timeText">90</b>s</span>
+      <span>Score <b id="score">0</b></span>
+      <span id="combo">Combo ×1</span>
+      <span id="possible">0 words possible</span>
+    </div>
+    <div id="timeWrap"><div id="timeBar"></div></div>
+    <div id="rack"></div>
+    <div id="currentWrap"><div id="current"></div></div>
+    <div id="message"></div>
+    <div class="controls">
+      <button id="submitBtn" class="primary" style="font-size:16px;padding:10px 22px">Submit ↵</button>
+      <button id="clearBtn" class="small">Clear</button>
+      <button id="shuffleBtn" class="small">🔀 Shuffle</button>
+      <button id="hintBtn" class="small">💡 Hint (−5) · <span id="hintsLeft">3</span></button>
+      <button id="newRackBtn" class="small">✨ New Rack · <span id="racksLeft">2</span></button>
+    </div>
+    <div id="foundWrap"><h3>Found words (<span id="foundCount">0</span>)</h3><ul id="found"></ul></div>
+  </section>
+
+  <!-- END SCREEN -->
+  <section id="endScreen" class="panel hidden">
+    <h1>Time's Up!</h1>
+    <p id="rating">Word Novice</p>
+    <div class="statGrid">
+      <div class="stat"><span class="num" id="finalScore">0</span>Total score</div>
+      <div class="stat"><span class="num" id="finalCount">0</span>Words found</div>
+      <div class="stat"><span class="num" id="finalBest">—</span>Best word</div>
+      <div class="stat"><span class="num" id="finalBingo">0</span>Bingos</div>
+    </div>
+    <p class="center"><button id="againBtn" class="primary">↻ Play Again</button></p>
+  </section>
+
+</div>
+<script>
+"use strict";
+const BASES = ["lantern", "harvest", "dolphin", "blanket", "captain", "journey", "mystery", "picture", "weather", "diamond", "fantasy", "gravity", "kitchen", "library", "monster", "network", "octopus", "penguin", "rainbow", "thunder", "vanilla", "emerald"];
+const DICT = ["able", "acid", "act", "admin", "age", "aged", "ago", "aid", "aim", "air", "alder", "ale", "alert", "all", "also", "alter", "amid", "and", "ant", "antic", "ants", "anvil", "ape", "apt", "arc", "are", "area", "arm", "army", "art", "ash", "ask", "ate", "atom", "aunt", "auto", "avail", "away", "awe", "axe", "baby", "back", "bad", "bag", "bake", "bald", "ball", "ban", "band", "bank", "bar", "bare", "bark", "barn", "base", "bash", "bass", "bat", "bath", "bay", "bead", "beak", "beam", "bean", "bear", "beat", "bed", "bee", "beef", "been", "beer", "beg", "bell", "belt", "bend", "bent", "best", "bet", "beta", "bid", "big", "bill", "bin", "bird", "birr", "bit", "bite", "blanket", "blow", "blue", "blur", "boat", "body", "boil", "bold", "bolt", "bomb", "bond", "bone", "book", "boot", "bore", "born", "boss", "both", "bow", "bowl", "box", "boy", "briar", "bulk", "bull", "bump", "bunch", "burn", "burst", "bus", "bush", "busy", "but", "butt", "buy", "buzz", "cab", "cage", "cake", "calf", "call", "calm", "came", "camp", "can", "cane", "cap", "cape", "captain", "car", "card", "care", "carp", "cart", "case", "cash", "cast", "cat", "cave", "cell", "cent", "chap", "char", "chat", "cheap", "check", "cheek", "cheese", "chess", "chest", "chick", "chief", "child", "chill", "chin", "chip", "chop", "city", "claim", "class", "clay", "clean", "clear", "clerk", "click", "cliff", "climb", "clinic", "clock", "close", "cloth", "cloud", "club", "clue", "coal", "coast", "coat", "code", "coil", "coin", "cold", "colt", "comb", "come", "comfort", "comic", "common", "company", "cook", "cool", "copy", "cord", "core", "corn", "cost", "couch", "could", "count", "coup", "court", "cover", "cow", "crack", "craft", "crash", "crazy", "cream", "creek", "crew", "crib", "crop", "cross", "crowd", "crown", "crude", "crush", "cry", "culture", "cup", "cure", "curl", "current", "curve", "custom", "cut", "cute", "cycle", "dab", "dad", "daily", "dairy", "dam", "damage", "dance", "dare", "dark", "data", "date", "dawn", "day", "dead", "deal", "dealer", "dean", "dear", "death", "debt", "deck", "deep", "deer", "delay", "delta", "den", "dense", "dent", "deny", "desk", "dew", "dial", "diamond", "dice", "did", "die", "diet", "differ", "dig", "digital", "dim", "dine", "dinner", "dino", "dip", "direct", "dirt", "dirty", "dish", "disk", "dive", "doctor", "dog", "doll", "dolphin", "domain", "door", "dose", "dot", "double", "doubt", "dough", "down", "dozen", "draft", "drag", "drain", "drama", "draw", "dream", "dress", "drift", "drill", "drink", "drive", "drop", "drum", "dry", "dub", "duck", "dude", "due", "dug", "dull", "dust", "duty", "each", "eager", "eagle", "ear", "earl", "early", "earn", "earth", "ease", "east", "easy", "eat", "echo", "edge", "edit", "eel", "egg", "ego", "either", "elan", "elbow", "elder", "elect", "element", "elf", "elk", "elm", "else", "email", "emerald", "empty", "end", "enemy", "energy", "engine", "enjoy", "enough", "enter", "entire", "entry", "equal", "era", "error", "essay", "euro", "eve", "even", "event", "every", "exact", "exam", "example", "excess", "exit", "expand", "expect", "expert", "explain", "export", "extra", "eye", "face", "fact", "factor", "fail", "fair", "faith", "fall", "false", "fame", "family", "famous", "fan", "fancy", "fans", "fantasy", "far", "farm", "fast", "fat", "fate", "father", "fault", "favor", "fax", "fear", "feather", "feature", "fed", "fee", "feel", "fellow", "fence", "fever", "few", "field", "fierce", "fifth", "fig", "fight", "figure", "file", "fill", "film", "fin", "final", "find", "fine", "finger", "finish", "fir", "fire", "firm", "first", "fiscal", "fish", "fit", "fitness", "five", "fix", "flag", "flame", "flash", "flat", "flavor", "flee", "fleet", "flesh", "flex", "flight", "float", "flock", "floor", "flow", "flu", "fluid", "flush", "fly", "focal", "focus", "fog", "fold", "folk", "follow", "food", "fool", "foot", "for", "force", "foreign", "forest", "forget", "fork", "form", "formal", "format", "former", "forth", "fortune", "forum", "forward", "found", "four", "fox", "frame", "free", "freedom", "freeze", "fresh", "friend", "frog", "from", "front", "frost", "fruit", "fry", "fuel", "full", "fun", "fund", "funny", "fur", "future", "gag", "gain", "gait", "gal", "game", "gap", "garden", "gas", "gather", "gay", "gear", "gem", "gen", "gender", "gene", "general", "genius", "genre", "gentle", "get", "ghost", "giant", "gift", "gig", "gin", "girl", "give", "glad", "glass", "global", "glory", "glove", "glow", "gnu", "goal", "goat", "god", "gold", "golf", "good", "got", "govern", "grab", "grace", "grade", "grain", "grand", "grant", "grape", "graph", "grasp", "grass", "grave", "gravity", "gravy", "gray", "great", "green", "greet", "grid", "grief", "grin", "grip", "grit", "grocery", "ground", "group", "grow", "growth", "guard", "guess", "guest", "guide", "guilty", "guitar", "gum", "gun", "gut", "guy", "gym", "habit", "hair", "half", "hall", "ham", "hand", "handle", "hang", "happen", "happy", "hard", "harm", "harvest", "has", "hat", "hate", "have", "hay", "hazard", "head", "health", "hear", "heart", "heat", "heavy", "heel", "height", "hell", "hello", "help", "hen", "her", "herb", "here", "hero", "herself", "hey", "hid", "hide", "high", "hill", "him", "himself", "hind", "hint", "hip", "hire", "his", "history", "hit", "hobby", "hockey", "hog", "hold", "hole", "holy", "home", "honest", "honor", "hook", "hop", "hope", "horn", "horse", "host", "hot", "hotel", "hour", "house", "how", "hub", "hue", "hug", "huge", "hum", "human", "humor", "hunt", "hurry", "hurt", "husband", "hut", "ice", "icon", "idea", "ideal", "idle", "ill", "image", "imagine", "impact", "imply", "import", "impose", "improve", "inch", "income", "indeed", "index", "indian", "indoor", "infant", "inform", "injury", "ink", "inn", "inner", "input", "insect", "inside", "insist", "inspire", "install", "instant", "instead", "insult", "intake", "integer", "intend", "intense", "into", "invent", "invest", "invite", "involve", "ion", "iron", "island", "issue", "item", "its", "itself", "jacket", "jam", "january", "jar", "jaw", "jazz", "jeans", "jet", "jewel", "job", "jog", "join", "joint", "joke", "journal", "journey", "joy", "judge", "jug", "juice", "july", "jump", "june", "junior", "jury", "just", "justice", "jut", "keep", "keg", "ken", "key", "kick", "kid", "kill", "kin", "kind", "king", "kiss", "kit", "kitchen", "knee", "kneel", "knew", "knife", "knock", "know", "lab", "label", "labor", "lack", "lad", "ladder", "lady", "lag", "lain", "lake", "lamp", "land", "lane", "lantern", "lap", "large", "largely", "laser", "last", "late", "later", "latin", "laugh", "launch", "lava", "law", "lawn", "lawsuit", "lay", "layer", "lazy", "lead", "leaf", "league", "lean", "learn", "learnt", "least", "leather", "leave", "lecture", "left", "leg", "legal", "legend", "leisure", "lemon", "lend", "length", "lens", "less", "lesson", "let", "level", "liar", "liberal", "liberty", "libra", "library", "license", "lid", "lie", "life", "lift", "light", "like", "likely", "limb", "limit", "line", "link", "lion", "lip", "liquid", "list", "listen", "lit", "little", "live", "load", "loan", "local", "locate", "lock", "log", "logic", "loin", "lonely", "long", "look", "loose", "lose", "loss", "lot", "loud", "love", "low", "lower", "luck", "luggage", "lunch", "lung", "lyra", "machine", "mad", "magic", "mail", "main", "major", "make", "male", "mall", "man", "manage", "manner", "many", "map", "march", "margin", "marine", "mark", "market", "married", "mask", "mass", "master", "mat", "match", "mate", "math", "matter", "may", "mayor", "meal", "mean", "measure", "meat", "medal", "media", "medium", "meet", "member", "memory", "men", "mental", "mention", "menu", "mere", "merely", "mess", "met", "metal", "meter", "method", "middle", "might", "mile", "milk", "mill", "mind", "mine", "minor", "minute", "miracle", "mirror", "miss", "mission", "mistake", "mix", "mob", "mode", "model", "modest", "mom", "moment", "money", "monitor", "monster", "month", "mood", "moon", "mop", "moral", "more", "morning", "most", "mot", "mother", "motion", "motor", "mount", "mouse", "mouth", "move", "movie", "much", "mud", "mug", "murder", "muscle", "museum", "music", "must", "mutual", "myself", "mystery", "myth", "nail", "naked", "name", "nap", "narrow", "nasty", "nation", "native", "natural", "nature", "naval", "near", "nearby", "nearly", "neat", "neck", "need", "neither", "nerve", "nest", "net", "network", "neutral", "never", "new", "news", "next", "nice", "night", "nil", "nine", "noble", "nobody", "nod", "noise", "nomad", "none", "nor", "normal", "north", "nose", "not", "notable", "note", "nothing", "notice", "notion", "novel", "now", "nuclear", "number", "nurse", "nut", "oak", "oar", "oat", "object", "observe", "obtain", "obvious", "occupy", "occur", "ocean", "octopus", "odd", "off", "offense", "offer", "officer", "often", "oil", "old", "once", "one", "onion", "online", "only", "onto", "open", "operate", "opinion", "oppose", "opt", "option", "opus", "orange", "orb", "order", "ore", "organ", "origin", "other", "our", "out", "outcome", "outer", "outlet", "outline", "output", "outside", "oven", "over", "overall", "owe", "owl", "own", "owner", "pace", "pack", "package", "pad", "page", "pain", "paint", "pair", "pal", "palace", "pale", "palm", "pan", "panel", "panic", "pap", "paper", "par", "parent", "park", "part", "partly", "partner", "party", "pass", "passage", "passion", "past", "pat", "patch", "path", "patient", "patina", "pattern", "pause", "paw", "pay", "payment", "pea", "peace", "peak", "peanut", "peer", "peg", "pen", "penalty", "penguin", "people", "pep", "pepper", "per", "percent", "perfect", "perform", "perhaps", "period", "permit", "person", "pet", "phase", "phone", "photo", "phrase", "piano", "pick", "picture", "pie", "piece", "pig", "pike", "pile", "pilot", "pin", "pine", "ping", "pink", "pipe", "pit", "pitch", "place", "plain", "plan", "plane", "planet", "plant", "plastic", "plate", "play", "player", "please", "plenty", "plot", "plus", "ply", "pocket", "pod", "poem", "poet", "point", "pol", "pole", "police", "policy", "poll", "pool", "poor", "pop", "popular", "pork", "port", "pose", "possess", "post", "pot", "potato", "pound", "pour", "poverty", "pow", "powder", "power", "praise", "pray", "predict", "prefer", "present", "press", "pretend", "prevent", "price", "pride", "priest", "prime", "prince", "print", "prior", "prison", "private", "prize", "pro", "problem", "proceed", "process", "produce", "product", "profile", "profit", "program", "project", "promote", "prompt", "proof", "proper", "protect", "proud", "prove", "provide", "pry", "pub", "public", "publish", "pug", "pull", "pulse", "pun", "punish", "pup", "pupil", "pure", "purple", "purpose", "pursue", "push", "put", "puzzle", "qualify", "quality", "quarter", "queen", "quick", "quiet", "quit", "quite", "quote", "race", "racial", "radio", "rag", "rail", "rain", "rainbow", "raise", "rally", "ram", "ran", "ranch", "random", "range", "rank", "rant", "rap", "rapid", "rare", "rat", "rate", "rather", "ratio", "raw", "ray", "reach", "react", "read", "ready", "real", "realm", "rear", "reason", "rebel", "recall", "receive", "recent", "recipe", "record", "recover", "red", "reduce", "ref", "refer", "reflect", "reform", "refuse", "regard", "region", "regular", "reject", "relate", "release", "relief", "rely", "remain", "remark", "remind", "remote", "remove", "render", "rent", "rental", "repair", "repeat", "replace", "reply", "report", "request", "require", "rescue", "resist", "resort", "respect", "respond", "rest", "resty", "result", "retain", "retire", "return", "reveal", "revenue", "review", "rib", "rice", "rich", "rid", "ride", "rig", "right", "rim", "ring", "riot", "rip", "rise", "risk", "rival", "river", "road", "roar", "roast", "rob", "rock", "rocket", "rod", "roe", "role", "roll", "roof", "rookie", "room", "root", "rope", "rose", "rot", "rough", "roughly", "round", "route", "routine", "row", "rub", "rude", "rue", "rug", "rule", "rum", "run", "rural", "rush", "rut", "rye", "sacred", "sad", "safe", "sag", "sail", "sal", "salad", "salary", "sale", "salt", "same", "sample", "sand", "santa", "sap", "sat", "save", "saw", "say", "scale", "scan", "scene", "scheme", "scholar", "school", "science", "scoop", "scope", "score", "scratch", "screen", "script", "sea", "search", "season", "seat", "second", "secret", "section", "sector", "secure", "see", "seed", "seek", "seem", "segment", "seize", "select", "self", "sell", "senator", "send", "senior", "sense", "series", "serious", "serve", "session", "set", "setting", "settle", "seven", "several", "severe", "sew", "sex", "sexual", "shade", "shake", "shall", "shame", "shape", "share", "sharp", "she", "sheet", "shelf", "shell", "shift", "shine", "ship", "shirt", "shock", "shoe", "shoot", "shop", "short", "shot", "should", "shout", "show", "shower", "shut", "shy", "sic", "sick", "sid", "side", "sig", "sigh", "sign", "signal", "silent", "silk", "silver", "similar", "simple", "sin", "since", "sing", "single", "sink", "sip", "sir", "sis", "sister", "sit", "site", "six", "size", "ski", "skill", "skin", "sky", "slave", "sleep", "slice", "slide", "slight", "slip", "slope", "slow", "sly", "small", "smart", "smell", "smile", "smoke", "smooth", "snake", "snap", "snow", "soccer", "social", "society", "sock", "sod", "soda", "soft", "soil", "sol", "solar", "sold", "soldier", "solid", "solve", "some", "son", "song", "soon", "sop", "sorry", "sort", "soul", "sound", "soup", "source", "south", "sow", "soy", "spa", "space", "spare", "speak", "special", "species", "speech", "speed", "spell", "spend", "sphere", "spill", "spin", "spirit", "split", "sponsor", "spoon", "sport", "spot", "spread", "spring", "spy", "square", "squeeze", "staff", "stage", "stair", "stand", "star", "stare", "start", "state", "station", "status", "stay", "steady", "steal", "steel", "steep", "stem", "step", "stick", "still", "stir", "stock", "stomach", "stone", "stoop", "stop", "store", "storm", "story", "stove", "strain", "strange", "stream", "street", "stress", "stretch", "strict", "strike", "string", "strip", "stroke", "strong", "student", "studio", "study", "stuff", "stupid", "sty", "style", "sub", "subject", "submit", "succeed", "such", "sudden", "sue", "suffer", "sugar", "suggest", "suit", "sum", "summer", "sun", "sup", "super", "supply", "support", "suppose", "supreme", "sure", "surface", "surgery", "survey", "suspect", "sustain", "swap", "swear", "sweat", "sweet", "swim", "swing", "symbol", "system", "tab", "table", "tackle", "tad", "tag", "tail", "take", "tale", "talent", "talk", "tall", "tam", "tan", "tank", "tans", "tap", "tape", "tar", "target", "task", "taste", "tat", "tax", "tea", "teach", "teal", "team", "tear", "teen", "tell", "temple", "ten", "tend", "tennis", "tension", "tent", "term", "tern", "terror", "test", "text", "than", "thank", "that", "the", "their", "theme", "then", "theory", "therapy", "there", "they", "thick", "thief", "thin", "thing", "think", "third", "this", "those", "though", "thought", "threat", "three", "throat", "through", "throw", "thunder", "thus", "ticket", "tide", "tie", "tight", "til", "time", "tin", "tiny", "tip", "tire", "title", "tobacco", "today", "toe", "tog", "toilet", "token", "told", "tom", "tomato", "ton", "tone", "too", "tool", "tooth", "top", "topic", "toss", "tot", "total", "touch", "tough", "tour", "tow", "toward", "towel", "tower", "town", "toy", "trace", "track", "trade", "traffic", "trail", "train", "travel", "tray", "treat", "treaty", "tree", "trend", "trial", "tribe", "trick", "trig", "trigger", "trim", "trip", "troop", "trouble", "truck", "true", "truly", "trunk", "trust", "truth", "try", "tub", "tube", "tug", "tumor", "tun", "tune", "tunnel", "turn", "twelve", "twenty", "twice", "twin", "two", "type", "typical", "tyre", "tyres", "ugly", "unable", "uncle", "under", "undergo", "uniform", "union", "unique", "unit", "united", "unless", "unpin", "until", "unusual", "upon", "upper", "urban", "urge", "use", "used", "useful", "user", "usual", "utility", "vain", "valley", "value", "van", "vanilla", "variety", "various", "vary", "vast", "vat", "vehicle", "venture", "venue", "verb", "verdict", "version", "very", "vessel", "vet", "veteran", "via", "victim", "victory", "vie", "view", "villa", "village", "violate", "violent", "virus", "visible", "vision", "visit", "visual", "vital", "voice", "volume", "vote", "voter", "vow", "wage", "wait", "wake", "walk", "wall", "wander", "want", "war", "warm", "warn", "warrior", "was", "wash", "waste", "watch", "water", "wave", "wax", "way", "wealth", "weapon", "wear", "weather", "web", "wed", "wedding", "week", "weird", "welcome", "welfare", "well", "west", "western", "wet", "what", "wheat", "wheel", "when", "where", "whereas", "whether", "which", "while", "whisper", "white", "who", "whole", "whom", "whose", "why", "wide", "wife", "wig", "wild", "will", "win", "wind", "window", "wine", "wing", "winner", "winter", "wipe", "wire", "wisdom", "wise", "wish", "wit", "with", "within", "without", "witness", "woe", "wok", "woman", "won", "wonder", "wood", "wool", "word", "work", "worker", "world", "worry", "worth", "would", "wound", "wrap", "wrist", "write", "wrong", "yak", "yam", "yap", "yard", "yaw", "yea", "yeah", "year", "yell", "yellow", "yes", "yet", "yield", "yon", "you", "young", "your", "yours", "youth", "zip", "zone", "zoo"];
+const DICTSET = new Set(DICT);
+const $ = id => document.getElementById(id);
+
+/* ---------- audio (synthesised, no files) ---------- */
+let AC = null;
+function ac(){ if(!AC){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(AC && AC.state==="suspended") AC.resume(); return AC; }
+function tone(freq, t0, dur, type, vol){
+  const c = ac(); if(!c) return;
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type||"sine"; o.frequency.value = freq;
+  const t = c.currentTime + (t0||0);
+  g.gain.setValueAtTime(vol||0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+dur+0.02);
+}
+const sfx = {
+  click(){ tone(620, 0, 0.06, "square", 0.05); },
+  good(){ tone(523, 0, 0.12, "sine", 0.12); tone(784, 0.09, 0.16, "sine", 0.12); },
+  bad(){ tone(170, 0, 0.18, "sawtooth", 0.09); },
+  bingo(){ [523,659,784,1047,1319].forEach((f,i)=>tone(f, i*0.09, 0.22, "triangle", 0.14)); }
+};
+
+/* ---------- game state ---------- */
+let tiles = [], current = [], possibleWords = [];
+let foundAll = [], foundSet = new Set(), foundThisRack = new Set();
+let score = 0, combo = 0, bingoCount = 0, hintsUsed = 0, racksUsed = 0;
+let timeLeft = 90, timer = null, playing = false;
+
+function shuffleArr(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function canForm(word, letters){
+  const need = {};
+  for(const ch of word) need[ch] = (need[ch]||0)+1;
+  const have = {};
+  for(const ch of letters) have[ch] = (have[ch]||0)+1;
+  return Object.keys(need).every(k => (have[k]||0) >= need[k]);
+}
+function computePossible(){
+  const letters = tiles.map(t=>t.letter);
+  possibleWords = DICT.filter(w => w.length>=3 && canForm(w, letters));
+}
+function pickRack(){
+  const base = BASES[Math.floor(Math.random()*BASES.length)];
+  tiles = shuffleArr(base.split("").map(ch=>({letter:ch, used:false})));
+  current = []; foundThisRack = new Set();
+  computePossible(); render();
+}
+function newGame(){
+  score = 0; combo = 0; bingoCount = 0; hintsUsed = 0; racksUsed = 0;
+  foundAll = []; foundSet = new Set(); timeLeft = 90; playing = true;
+  $("startScreen").classList.add("hidden"); $("endScreen").classList.add("hidden");
+  $("gameScreen").classList.remove("hidden");
+  pickRack(); updateHUD();
+  clearInterval(timer);
+  timer = setInterval(()=>{
+    timeLeft -= 0.25;
+    if(timeLeft <= 0){ timeLeft = 0; updateHUD(); endGame(); return; }
+    updateHUD();
+  }, 250);
+}
+function endGame(){
+  playing = false; clearInterval(timer);
+  $("gameScreen").classList.add("hidden"); $("endScreen").classList.remove("hidden");
+  const best = foundAll.reduce((a,b)=> (!a || b.points > a.points) ? b : a, null);
+  $("finalScore").textContent = score;
+  $("finalCount").textContent = foundAll.length;
+  $("finalBest").textContent = best ? best.word.toUpperCase()+" ("+best.points+")" : "—";
+  $("finalBingo").textContent = bingoCount;
+  $("rating").textContent = score>=600 ? "✦ Lexicon Legend ✦" : score>=350 ? "✦ Word Wizard ✦" : score>=180 ? "✦ Word Weaver ✦" : "✦ Word Novice ✦";
+  sfx.bingo();
+}
+function updateHUD(){
+  $("score").textContent = score;
+  $("timeText").textContent = Math.ceil(timeLeft);
+  $("timeBar").style.width = (timeLeft/90*100)+"%";
+  const mult = combo>=5 ? "×2" : combo>=3 ? "×1.5" : "×1";
+  const c = $("combo"); c.textContent = "Combo "+mult+(combo>1 ? " ("+combo+" streak)" : "");
+  c.classList.toggle("hot", combo>=3);
+  const remaining = possibleWords.filter(w=>!foundThisRack.has(w)).length;
+  $("possible").textContent = remaining+" of "+possibleWords.length+" words possible";
+  $("hintsLeft").textContent = 3-hintsUsed;
+  $("racksLeft").textContent = 2-racksUsed;
+  $("hintBtn").disabled = hintsUsed>=3;
+  $("newRackBtn").disabled = racksUsed>=2;
+  $("foundCount").textContent = foundAll.length;
+}
+function render(){
+  const rack = $("rack"); rack.innerHTML = "";
+  tiles.forEach((t,i)=>{
+    const el = document.createElement("div");
+    el.className = "tile"+(t.used?" used":""); el.textContent = t.letter.toUpperCase();
+    el.addEventListener("click", ()=>{ if(playing && !t.used){ addTile(i); } });
+    rack.appendChild(el);
+  });
+  $("current").textContent = current.map(i=>tiles[i].letter.toUpperCase()).join("");
+  const ul = $("found"); ul.innerHTML = "";
+  [...foundAll].sort((a,b)=>b.points-a.points).forEach(f=>{
+    const li = document.createElement("li");
+    if(f.word.length===7) li.className = "bingo";
+    li.innerHTML = ""; li.textContent = f.word.toUpperCase()+" ";
+    const b = document.createElement("b"); b.textContent = f.points; li.appendChild(b);
+    ul.appendChild(li);
+  });
+  updateHUD();
+}
+function say(msg, cls){ const m=$("message"); m.textContent = msg; m.className = cls||""; }
+function addTile(i){ tiles[i].used = true; current.push(i); sfx.click(); render(); }
+function clearCurrent(){ current.forEach(i=>tiles[i].used=false); current = []; render(); }
+function burst(){
+  const wrap = $("currentWrap");
+  for(let i=0;i<10;i++){
+    const s = document.createElement("span"); s.className="spark"; s.textContent="✦";
+    s.style.left = (45+Math.random()*10)+"%"; s.style.top = "10px";
+    s.style.setProperty("--dx", (Math.random()*220-110)+"px");
+    s.style.setProperty("--dy", (Math.random()*-90-20)+"px");
+    wrap.appendChild(s); setTimeout(()=>s.remove(), 850);
+  }
+}
+function submit(){
+  if(!playing) return;
+  const word = current.map(i=>tiles[i].letter).join("");
+  if(word.length < 3){ fail("Too short — 3 letters minimum."); return; }
+  if(foundSet.has(word)){ fail("Already found: "+word.toUpperCase()); return; }
+  if(!DICTSET.has(word)){ fail("Not in the rune dictionary: "+word.toUpperCase()); return; }
+  combo++;
+  const mult = combo>=5 ? 2 : combo>=3 ? 1.5 : 1;
+  let pts = Math.floor(word.length*word.length*mult);
+  const isBingo = word.length===7;
+  if(isBingo){ pts += 50; bingoCount++; }
+  score += pts;
+  foundSet.add(word); foundThisRack.add(word); foundAll.push({word, points:pts});
+  clearCurrent(); render(); burst();
+  if(isBingo){ $("gameScreen").classList.remove("bingoFlash"); void $("gameScreen").offsetWidth; $("gameScreen").classList.add("bingoFlash"); sfx.bingo(); say("🎉 BINGO! "+word.toUpperCase()+" — "+pts+" pts!", "good"); }
+  else { sfx.good(); say("✓ "+word.toUpperCase()+" — "+pts+" pts"+(mult>1 ? " (combo "+mult+"×)" : ""), "good"); }
+}
+function fail(msg){
+  combo = 0; sfx.bad();
+  const cur = $("current"); cur.classList.remove("shake"); void cur.offsetWidth; cur.classList.add("shake");
+  say(msg, "bad"); updateHUD();
+}
+
+/* ---------- controls ---------- */
+$("startBtn").addEventListener("click", ()=>{ ac(); sfx.click(); newGame(); });
+$("againBtn").addEventListener("click", ()=>{ ac(); sfx.click(); newGame(); });
+$("submitBtn").addEventListener("click", submit);
+$("clearBtn").addEventListener("click", ()=>{ if(playing){ sfx.click(); clearCurrent(); say(""); } });
+$("shuffleBtn").addEventListener("click", ()=>{ if(!playing) return; sfx.click(); clearCurrent(); shuffleArr(tiles); render(); say("Runes shuffled.", ""); });
+$("hintBtn").addEventListener("click", ()=>{
+  if(!playing) return;
+  if(hintsUsed>=3){ say("No hints left this game.", "bad"); return; }
+  const options = possibleWords.filter(w=>!foundThisRack.has(w));
+  if(!options.length){ say("No words left to hint on this rack!", "bad"); return; }
+  const w = options[Math.floor(Math.random()*options.length)];
+  hintsUsed++; score = Math.max(0, score-5);
+  sfx.click(); render();
+  say("Hint: "+w[0].toUpperCase()+" "+"_ ".repeat(w.length-2)+w[w.length-1].toUpperCase()+"  ("+w.length+" letters, −5 pts)", "hintmsg");
+});
+$("newRackBtn").addEventListener("click", ()=>{
+  if(!playing) return;
+  if(racksUsed>=2){ say("No new racks left this game.", "bad"); return; }
+  racksUsed++; sfx.good(); pickRack(); say("Fresh runes! "+possibleWords.length+" words hide in this rack.", "good");
+});
+document.addEventListener("keydown", e=>{
+  if(!playing) return;
+  if(e.key==="Enter"){ e.preventDefault(); submit(); return; }
+  if(e.key==="Backspace"){ e.preventDefault(); const i=current.pop(); if(i!==undefined){ tiles[i].used=false; render(); } return; }
+  if(/^[a-zA-Z]$/.test(e.key)){
+    const ch = e.key.toLowerCase();
+    const idx = tiles.findIndex(t=>!t.used && t.letter===ch);
+    if(idx>=0) addTile(idx); else { sfx.bad(); }
+  }
+});
+</script>
+</body>
+</html>
