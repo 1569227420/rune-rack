@@ -9,16 +9,20 @@
  *
  * Behaviour:
  *   - Copies game/index.html        -> <output>/index.html
- *   - Copies screenshots/*.png      -> <output>/screenshots/ (only files that exist;
- *                                      missing screenshots are skipped, never an error)
+ *   - Copies screenshots/*.png      -> <output>/screenshots/ (the files dossier.json
+ *                                      declares; missing ones are skipped, never an error)
+ *   - Writes <output>/build-manifest.json: a deterministic, timestamp-free list of
+ *     everything produced, with byte sizes and sha256 digests. Every copy is
+ *     size-verified, and fatal failures exit non-zero instead of looking successful.
  *   - Local mode only: if LOCAL_DOSSIER=1 is set, or the output directory cannot
  *     be created, a dossier.json is generated in the repository root.
  *     During a normal grader run nothing is ever written to the repository.
  *
  * Only node: builtins are used. No package.json / node_modules required.
  */
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = dirname(fileURLToPath(import.meta.url));
@@ -77,6 +81,49 @@ function writeDossier(): void {
   console.log(`[rune-rack] dossier.json written to ${target}`);
 }
 
+/**
+ * Read the on-disk dossier.json and return the screenshot file names it
+ * declares (basenames only), or null when there is no usable dossier.
+ * Validation is deliberately small but real: the file must parse as JSON,
+ * `title` must be a non-empty string, and `screenshots`, when present, must
+ * be an array of non-empty strings. Problems are reported, never hidden.
+ */
+function readDeclaredScreenshots(): string[] | null {
+  const dossierPath = join(repoRoot, "dossier.json");
+  if (!existsSync(dossierPath)) {
+    console.log("[rune-rack] no dossier.json found, using default screenshot list");
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(dossierPath, "utf8"));
+  } catch (err) {
+    console.error(`[rune-rack] dossier.json is not valid JSON: ${String(err)}`);
+    return null;
+  }
+  const record = parsed as Record<string, unknown> | null;
+  if (!record || typeof record !== "object") {
+    console.error("[rune-rack] dossier.json is not a JSON object, ignoring it");
+    return null;
+  }
+  if (typeof record.title !== "string" || record.title.length === 0) {
+    console.error("[rune-rack] dossier.json has no usable 'title', ignoring it");
+    return null;
+  }
+  if (record.screenshots === undefined) {
+    return null;
+  }
+  if (
+    !Array.isArray(record.screenshots) ||
+    record.screenshots.some((s) => typeof s !== "string" || s.length === 0)
+  ) {
+    console.error("[rune-rack] dossier.json 'screenshots' is not a list of file names, ignoring it");
+    return null;
+  }
+  console.log(`[rune-rack] dossier.json OK: "${record.title}" declares ${record.screenshots.length} screenshot(s)`);
+  return record.screenshots.map((s) => basename(s as string));
+}
+
 function main(): void {
   if (localDossier) {
     try {
@@ -91,6 +138,8 @@ function main(): void {
     mkdirSync(outputDir, { recursive: true });
   } catch (err) {
     // Local fallback: cannot create the output dir -> generate dossier.json instead.
+    // This is a failed build, so say so via the exit code: exiting 0 with no
+    // output produced would let a broken grader run look successful.
     console.error(`[rune-rack] cannot create output dir ${outputDir}: ${String(err)}`);
     if (!localDossier) {
       try {
@@ -99,28 +148,103 @@ function main(): void {
         console.error(`[rune-rack] dossier fallback also failed: ${String(err2)}`);
       }
     }
+    process.exitCode = 1;
     return;
   }
 
-  // Copy the game itself.
+  // Files this run places in the output dir, recorded for the build manifest
+  // written at the end (paths are output-relative, forward slashes).
+  const produced: { path: string; bytes: number; sha256: string }[] = [];
+  const recordProduced = (relPath: string, absPath: string): void => {
+    const bytes = readFileSync(absPath);
+    produced.push({
+      path: relPath,
+      bytes: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    });
+  };
+
+  // Copy the game itself. Fail loudly (clear message, non-zero exit) if the
+  // source is missing or the copy does not land intact, instead of dying on a
+  // raw copyFileSync stack trace or silently shipping a truncated file.
   const gameSrc = join(repoRoot, "game", "index.html");
   const gameDst = join(outputDir, "index.html");
-  copyFileSync(gameSrc, gameDst);
-  console.log(`[rune-rack] copied ${gameSrc} -> ${gameDst}`);
+  if (!existsSync(gameSrc)) {
+    console.error(`[rune-rack] game file not found: ${gameSrc}`);
+    process.exitCode = 1;
+    return;
+  }
+  try {
+    copyFileSync(gameSrc, gameDst);
+    const srcBytes = statSync(gameSrc).size;
+    const dstBytes = statSync(gameDst).size;
+    if (dstBytes !== srcBytes) {
+      console.error(
+        `[rune-rack] copy size mismatch for index.html: source ${srcBytes} bytes, output ${dstBytes} bytes`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`[rune-rack] copied ${gameSrc} -> ${gameDst} (${dstBytes} bytes, verified)`);
+    recordProduced("index.html", gameDst);
+  } catch (err) {
+    console.error(`[rune-rack] failed to copy game file: ${String(err)}`);
+    process.exitCode = 1;
+    return;
+  }
 
-  // Copy screenshots that exist; missing ones are fine (added later).
-  const shotNames = ["screenshot-1.png", "screenshot-2.png", "screenshot-3.png"];
+  // Copy the screenshots dossier.json declares (falling back to the default
+  // names when there is no usable dossier). The on-disk dossier is the same
+  // metadata the grader reads, so deriving the list from it keeps the two
+  // from drifting apart; a present-but-broken dossier gets a clear warning
+  // instead of being silently ignored. Missing files are still skipped,
+  // never an error — but each copy is size-verified like the game file.
+  const shotNames = readDeclaredScreenshots() ?? [
+    "screenshot-1.png",
+    "screenshot-2.png",
+    "screenshot-3.png",
+  ];
   const shots = shotNames.filter((name) => existsSync(join(repoRoot, "screenshots", name)));
+  const missing = shotNames.filter((name) => !shots.includes(name));
+  if (missing.length > 0) {
+    console.log(`[rune-rack] screenshots not present, skipping: ${missing.join(", ")}`);
+  }
   if (shots.length > 0) {
     const shotsDir = join(outputDir, "screenshots");
     mkdirSync(shotsDir, { recursive: true });
     for (const name of shots) {
-      copyFileSync(join(repoRoot, "screenshots", name), join(shotsDir, name));
-      console.log(`[rune-rack] copied screenshot ${name}`);
+      const src = join(repoRoot, "screenshots", name);
+      const dst = join(shotsDir, name);
+      copyFileSync(src, dst);
+      const srcBytes = statSync(src).size;
+      const dstBytes = statSync(dst).size;
+      if (dstBytes !== srcBytes) {
+        console.error(
+          `[rune-rack] copy size mismatch for screenshot ${name}: source ${srcBytes} bytes, output ${dstBytes} bytes`,
+        );
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`[rune-rack] copied screenshot ${name} (${dstBytes} bytes, verified)`);
+      recordProduced(`screenshots/${name}`, dst);
     }
   } else {
     console.log("[rune-rack] no screenshots present yet, skipping");
   }
+
+  // Write a deterministic build manifest: exactly what this run produced,
+  // sorted by path, with sizes and sha256 digests, and no timestamps — so
+  // two runs over the same inputs produce byte-identical manifests and any
+  // later check can verify the output without re-running the build.
+  produced.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const manifest = {
+    entry: "index.html",
+    screenshotCount: produced.filter((f) => f.path.startsWith("screenshots/")).length,
+    files: produced,
+  };
+  const manifestPath = join(outputDir, "build-manifest.json");
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
+  console.log(`[rune-rack] wrote build manifest -> ${manifestPath} (${produced.length} file(s))`);
 }
 
 main();
